@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { ArrowUpRight, ChevronDown, Circle, Menu, Minus } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Circle, Eye, EyeOff, Menu, Minus, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { EvidenceResults } from '@/components/EvidenceResults';
 import { EvidenceReport } from '@/components/EvidenceReport';
 import { SearchHistory } from '@/components/SearchHistory';
@@ -33,6 +33,8 @@ function App() {
   const [searchHistory, setSearchHistory] = useState<SearchHistoryEntry[]>([]);
   const [activeSearch, setActiveSearch] = useState<ActiveSearch | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [historySidebarOpen, setHistorySidebarOpen] = useState(true);
+  const [demoMode, setDemoMode] = useState(false);
 
   useEffect(() => {
     setSearchHistory(loadSearchHistory());
@@ -53,6 +55,7 @@ function App() {
     const submittedClaim = claim.trim();
     if (!submittedClaim || isSubmitting) return;
 
+    setDemoMode(false);
     const id = createSearchId();
     const submittedAt = new Date().toISOString();
     const pendingEntry: SearchHistoryEntry = {
@@ -151,6 +154,7 @@ function App() {
   }
 
   function openHistoryEntry(entry: SearchHistoryEntry) {
+    setDemoMode(false);
     setActiveSearch({
       claim: entry.claim,
       results: entry.results,
@@ -163,6 +167,14 @@ function App() {
       assessmentStatus: entry.assessmentStatus ?? '',
     });
     window.setTimeout(() => document.getElementById('evidence-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
+  function toggleDemoMode() {
+    setDemoMode((current) => {
+      const next = !current;
+      if (next) setActiveSearch(null);
+      return next;
+    });
   }
 
   return (
@@ -187,6 +199,9 @@ function App() {
         </nav>
 
         <div className="header-tools">
+          <button className={`demo-toggle ${demoMode ? 'demo-toggle-active' : ''}`} type="button" onClick={toggleDemoMode} aria-pressed={demoMode}>
+            {demoMode ? <><EyeOff size={14} strokeWidth={1.5} /> Exit Demo</> : <><Eye size={14} strokeWidth={1.5} /> Demo Report</>}
+          </button>
           <a className="about-link" href="#about">About</a>
           <button className="menu-button" type="button" aria-label="Open menu">
             <Menu size={20} strokeWidth={1.5} />
@@ -240,9 +255,23 @@ function App() {
                 isLoading={activeSearch.assessmentLoading}
                 error={activeSearch.assessmentError}
                 errorStatus={activeSearch.assessmentStatus}
+                results={activeSearch.results}
+                isDemo={false}
               />
             )}
           </>
+        )}
+
+        {demoMode && (
+          <EvidenceReport
+            claim=""
+            assessment={emptyAssessment}
+            isLoading={false}
+            error=""
+            errorStatus=""
+            results={[]}
+            isDemo
+          />
         )}
 
         <section className="context-section" id="method">
@@ -266,9 +295,14 @@ function App() {
               <span className="eyebrow">Search history</span>
               <h2 id="register-heading">From the register</h2>
             </div>
-            <span className="archive-count">{String(searchHistory.length).padStart(2, '0')} searches <ArrowUpRight size={15} strokeWidth={1.5} /></span>
+            <div className="archive-header-tools">
+              <span className="archive-count">{String(searchHistory.length).padStart(2, '0')} searches <ArrowUpRight size={15} strokeWidth={1.5} /></span>
+              <button className="sidebar-toggle" type="button" onClick={() => setHistorySidebarOpen(!historySidebarOpen)} aria-label={historySidebarOpen ? 'Hide search history' : 'Show search history'} aria-expanded={historySidebarOpen}>
+                {historySidebarOpen ? <PanelRightClose size={16} strokeWidth={1.5} /> : <PanelRightOpen size={16} strokeWidth={1.5} />}
+              </button>
+            </div>
           </div>
-          <SearchHistory entries={searchHistory} onSelect={openHistoryEntry} />
+          {historySidebarOpen && <SearchHistory entries={searchHistory} onSelect={openHistoryEntry} />}
         </section>
       </main>
 
