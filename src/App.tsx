@@ -1,10 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { ArrowUpRight, ChevronDown, Circle, Menu, Minus } from 'lucide-react';
 import { EvidenceResults } from '@/components/EvidenceResults';
+import { EvidenceReport } from '@/components/EvidenceReport';
 import { SearchHistory } from '@/components/SearchHistory';
 import { createSearchId, loadSearchHistory, saveSearchHistory, SearchHistoryEntry } from '@/lib/history';
 import { LiteratureArticle } from '@/lib/pubmed';
 import { searchLiterature } from '@/lib/literature';
+import { Assessment, requestAssessment, validateCitations } from '@/lib/assessment';
 
 type ActiveSearch = {
   claim: string;
@@ -12,6 +14,10 @@ type ActiveSearch = {
   isLoading: boolean;
   error: string;
   sourceWarnings: string[];
+  assessment: Assessment | null;
+  assessmentLoading: boolean;
+  assessmentError: string;
+  assessmentStatus: 'missing-credentials' | 'api-error' | 'invalid-response' | '';
 };
 
 function getToday(): string {
@@ -59,12 +65,25 @@ function App() {
       status: 'Searching',
       sourceWarnings: [],
       results: [],
+      assessment: null,
+      assessmentError: '',
+      assessmentStatus: '',
     };
     const nextHistory = [pendingEntry, ...searchHistory];
 
     setSearchHistory(nextHistory);
     saveSearchHistory(nextHistory);
-    setActiveSearch({ claim: submittedClaim, results: [], isLoading: true, error: '', sourceWarnings: [] });
+    setActiveSearch({
+      claim: submittedClaim,
+      results: [],
+      isLoading: true,
+      error: '',
+      sourceWarnings: [],
+      assessment: null,
+      assessmentLoading: false,
+      assessmentError: '',
+      assessmentStatus: '',
+    });
     setIsSubmitting(true);
     setClaim('');
     window.setTimeout(() => document.getElementById('evidence-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -80,13 +99,54 @@ function App() {
         sourceWarnings: outcome.sourceErrors,
         results: outcome.results,
       });
-      setActiveSearch({ claim: submittedClaim, results: outcome.results, isLoading: false, error: '', sourceWarnings: outcome.sourceErrors });
+      setActiveSearch({
+        claim: submittedClaim,
+        results: outcome.results,
+        isLoading: false,
+        error: '',
+        sourceWarnings: outcome.sourceErrors,
+        assessment: null,
+        assessmentLoading: outcome.results.length > 0,
+        assessmentError: '',
+        assessmentStatus: '',
+      });
+
+      if (outcome.results.length > 0) {
+        runAssessment(id, submittedClaim, outcome.results);
+      }
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'The PubMed search could not be completed.';
+      const message = error instanceof Error ? error.message : 'The literature search could not be completed.';
       updateHistoryEntry(id, { status: 'Failed', error: message, sourceWarnings: [] });
-      setActiveSearch({ claim: submittedClaim, results: [], isLoading: false, error: message, sourceWarnings: [] });
+      setActiveSearch({
+        claim: submittedClaim,
+        results: [],
+        isLoading: false,
+        error: message,
+        sourceWarnings: [],
+        assessment: null,
+        assessmentLoading: false,
+        assessmentError: '',
+        assessmentStatus: '',
+      });
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function runAssessment(id: string, submittedClaim: string, papers: LiteratureArticle[]) {
+    const result = await requestAssessment({ claim: submittedClaim, papers });
+
+    if (result.ok) {
+      const validated = validateCitations(result.assessment, papers);
+      updateHistoryEntry(id, { assessment: validated, assessmentError: '', assessmentStatus: '' });
+      setActiveSearch((current) => current
+        ? { ...current, assessment: validated, assessmentLoading: false, assessmentError: '', assessmentStatus: '' }
+        : current);
+    } else {
+      updateHistoryEntry(id, { assessment: null, assessmentError: result.error, assessmentStatus: result.status });
+      setActiveSearch((current) => current
+        ? { ...current, assessment: null, assessmentLoading: false, assessmentError: result.error, assessmentStatus: result.status }
+        : current);
     }
   }
 
@@ -97,6 +157,10 @@ function App() {
       isLoading: entry.status === 'Searching',
       error: entry.error ?? '',
       sourceWarnings: entry.sourceWarnings ?? [],
+      assessment: entry.assessment ?? null,
+      assessmentLoading: false,
+      assessmentError: entry.assessmentError ?? '',
+      assessmentStatus: entry.assessmentStatus ?? '',
     });
     window.setTimeout(() => document.getElementById('evidence-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
@@ -166,7 +230,20 @@ function App() {
           </div>
         </section>
 
-        {activeSearch && <EvidenceResults {...activeSearch} />}
+        {activeSearch && (
+          <>
+            <EvidenceResults {...activeSearch} />
+            {(activeSearch.assessment || activeSearch.assessmentLoading || activeSearch.assessmentError) && (
+              <EvidenceReport
+                claim={activeSearch.claim}
+                assessment={activeSearch.assessment ?? emptyAssessment}
+                isLoading={activeSearch.assessmentLoading}
+                error={activeSearch.assessmentError}
+                errorStatus={activeSearch.assessmentStatus}
+              />
+            )}
+          </>
+        )}
 
         <section className="context-section" id="method">
           <div className="section-heading">
@@ -203,5 +280,17 @@ function App() {
     </div>
   );
 }
+
+const emptyAssessment: Assessment = {
+  verdict: 'INSUFFICIENT EVIDENCE',
+  claim_interpretation: '',
+  executive_summary: '',
+  supporting_evidence: [],
+  contradicting_evidence: [],
+  mixed_or_qualifying_findings: [],
+  limitations: [],
+  evidence_gaps: [],
+  overall_assessment: '',
+};
 
 export default App;

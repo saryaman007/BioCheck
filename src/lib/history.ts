@@ -1,4 +1,5 @@
 import { LiteratureArticle } from '@/lib/pubmed';
+import { Assessment } from '@/lib/assessment';
 
 export type SearchStatus = 'Searching' | 'Complete' | 'No papers found' | 'Failed';
 
@@ -13,6 +14,9 @@ export type SearchHistoryEntry = {
   sourceWarnings?: string[];
   error?: string;
   results: LiteratureArticle[];
+  assessment?: Assessment | null;
+  assessmentError?: string;
+  assessmentStatus?: 'missing-credentials' | 'api-error' | 'invalid-response' | '';
 };
 
 const STORAGE_KEY = 'biocheck-search-history';
@@ -37,6 +41,9 @@ export function loadSearchHistory(): SearchHistoryEntry[] {
       pubmedCount: entry.pubmedCount ?? 0,
       europePmcCount: entry.europePmcCount ?? 0,
       sourceWarnings: entry.sourceWarnings ?? [],
+      assessment: entry.assessment ?? null,
+      assessmentError: entry.assessmentError ?? '',
+      assessmentStatus: entry.assessmentStatus ?? '',
       results: entry.results.map((result) => {
         const legacyResult = result as LiteratureArticle & { url?: string };
         return legacyResult.sources?.length
