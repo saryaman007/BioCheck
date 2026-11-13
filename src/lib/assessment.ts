@@ -10,6 +10,24 @@ export type EvidenceItem = {
   relevance: string;
 };
 
+export type QualityLevel = 'High' | 'Moderate' | 'Low' | 'Insufficient information';
+
+export type PaperQuality = {
+  identifier: string;
+  title: string;
+  studyType: string | null;
+  sampleSize: string | null;
+  publicationYear: string | null;
+  isPreliminary: boolean | null;
+  limitations: string[];
+};
+
+export type EvidenceQuality = {
+  overallStrength: QualityLevel;
+  strengthRationale: string;
+  paperQuality: PaperQuality[];
+};
+
 export type Assessment = {
   verdict: Verdict;
   claim_interpretation: string;
@@ -20,6 +38,7 @@ export type Assessment = {
   limitations: string[];
   evidence_gaps: string[];
   overall_assessment: string;
+  evidenceQuality: EvidenceQuality;
 };
 
 export type AssessmentResult =
@@ -34,6 +53,22 @@ type RawEvidenceItem = {
   relevance?: string;
 };
 
+type RawPaperQuality = {
+  identifier?: string;
+  title?: string;
+  studyType?: string;
+  sampleSize?: string;
+  publicationYear?: string;
+  isPreliminary?: boolean;
+  limitations?: unknown;
+};
+
+type RawEvidenceQuality = {
+  overallStrength?: string;
+  strengthRationale?: string;
+  paperQuality?: RawPaperQuality[];
+};
+
 type RawAssessment = {
   verdict?: string;
   claim_interpretation?: string;
@@ -44,9 +79,11 @@ type RawAssessment = {
   limitations?: unknown;
   evidence_gaps?: unknown;
   overall_assessment?: string;
+  evidenceQuality?: RawEvidenceQuality;
 };
 
 const VALID_VERDICTS: Verdict[] = ['SUPPORTED', 'CONTRADICTED', 'MIXED EVIDENCE', 'INSUFFICIENT EVIDENCE'];
+const VALID_QUALITY_LEVELS: QualityLevel[] = ['High', 'Moderate', 'Low', 'Insufficient information'];
 
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -70,6 +107,33 @@ function asEvidenceItems(value: unknown): EvidenceItem[] {
   }).filter((item) => item.identifier || item.title !== 'Untitled record');
 }
 
+function asPaperQuality(value: unknown): PaperQuality[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const raw = (item && typeof item === 'object' ? item : {}) as RawPaperQuality;
+    return {
+      identifier: typeof raw.identifier === 'string' ? raw.identifier.trim() : '',
+      title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : 'Untitled record',
+      studyType: typeof raw.studyType === 'string' && raw.studyType.trim() ? raw.studyType.trim() : null,
+      sampleSize: typeof raw.sampleSize === 'string' && raw.sampleSize.trim() ? raw.sampleSize.trim() : null,
+      publicationYear: typeof raw.publicationYear === 'string' && raw.publicationYear.trim() ? raw.publicationYear.trim() : null,
+      isPreliminary: typeof raw.isPreliminary === 'boolean' ? raw.isPreliminary : null,
+      limitations: asStringArray(raw.limitations),
+    };
+  }).filter((item) => item.identifier || item.title !== 'Untitled record');
+}
+
+function asEvidenceQuality(value: unknown): EvidenceQuality {
+  const raw = (value && typeof value === 'object' ? value : {}) as RawEvidenceQuality;
+  const strengthRaw = typeof raw.overallStrength === 'string' ? raw.overallStrength.trim() : '';
+  const overallStrength = VALID_QUALITY_LEVELS.find((level) => level.toLowerCase() === strengthRaw.toLowerCase()) ?? 'Insufficient information';
+  return {
+    overallStrength,
+    strengthRationale: typeof raw.strengthRationale === 'string' && raw.strengthRationale.trim() ? raw.strengthRationale.trim() : 'The AI did not provide a rationale for the evidence-strength indicator.',
+    paperQuality: asPaperQuality(raw.paperQuality),
+  };
+}
+
 function validateAssessment(raw: RawAssessment): Assessment {
   const verdict = VALID_VERDICTS.find((valid) => valid === (raw.verdict ?? '').toUpperCase());
   if (!verdict) throw new Error('The AI returned an unrecognized verdict.');
@@ -84,6 +148,7 @@ function validateAssessment(raw: RawAssessment): Assessment {
     limitations: asStringArray(raw.limitations),
     evidence_gaps: asStringArray(raw.evidence_gaps),
     overall_assessment: raw.overall_assessment?.trim() || 'The AI did not provide an overall assessment.',
+    evidenceQuality: asEvidenceQuality(raw.evidenceQuality),
   };
 }
 

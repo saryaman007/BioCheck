@@ -24,6 +24,22 @@ type PaperInput = {
   articleType?: string;
 };
 
+type PaperQuality = {
+  identifier: string;
+  title: string;
+  studyType: string | null;
+  sampleSize: string | null;
+  publicationYear: string | null;
+  isPreliminary: boolean | null;
+  limitations: string[];
+};
+
+type EvidenceQuality = {
+  overallStrength: string;
+  strengthRationale: string;
+  paperQuality: PaperQuality[];
+};
+
 type AssessmentResponse = {
   verdict: string;
   claim_interpretation: string;
@@ -34,6 +50,7 @@ type AssessmentResponse = {
   limitations: string[];
   evidence_gaps: string[];
   overall_assessment: string;
+  evidenceQuality: EvidenceQuality;
 };
 
 type EvidenceItem = {
@@ -51,6 +68,13 @@ const VALID_VERDICTS = new Set([
   "INSUFFICIENT EVIDENCE",
 ]);
 
+const VALID_QUALITY_LEVELS = new Set([
+  "High",
+  "Moderate",
+  "Low",
+  "Insufficient information",
+]);
+
 function buildSystemPrompt(): string {
   return [
     "You are BioCheck, a scientific evidence assessment assistant.",
@@ -63,6 +87,13 @@ function buildSystemPrompt(): string {
     "Do not generate confidence percentages or numerical scores.",
     "Return strict JSON matching the requested schema. Use one verdict from: SUPPORTED, CONTRADICTED, MIXED EVIDENCE, INSUFFICIENT EVIDENCE.",
     "Each evidence item must reference a paper supplied to you using its PMID, PMCID, or DOI as the identifier. If a paper has no identifier, use its title.",
+    "For evidence quality assessment: assess the study type, sample size, publication year, and whether the evidence is preliminary or established for each paper, based ONLY on what is explicitly stated in the abstract or metadata.",
+    "Do NOT infer sample sizes, study designs, or limitations when they are not available in the retrieved metadata or abstract. Use null for unavailable fields.",
+    "Do NOT automatically equate publication in a prestigious journal with high evidence quality.",
+    "Do NOT equate the number of papers with scientific certainty.",
+    "Assign an overall evidence-strength indicator from: High, Moderate, Low, Insufficient information.",
+    "Provide a clear rationale for the evidence-strength indicator that references the actual study characteristics observed.",
+    "BioCheck does not perform a formal systematic review or validated scientific risk-of-bias assessment.",
   ].join(" ");
 }
 
@@ -102,7 +133,16 @@ function buildUserPrompt(claim: string, papers: PaperInput[]): string {
     "- limitations: array of strings describing evidence and analysis limitations",
     "- evidence_gaps: array of strings describing what additional research is needed",
     "- overall_assessment: a measured narrative assessment grounded in the retrieved evidence",
-    "Only cite papers from the retrieved literature above. If no papers were retrieved or evidence is insufficient, return INSUFFICIENT EVIDENCE with empty evidence arrays.",
+    "- evidenceQuality: object with:",
+    "    - overallStrength: one of High, Moderate, Low, Insufficient information",
+    "    - strengthRationale: explanation of why this strength was assigned, referencing actual study characteristics",
+    "    - paperQuality: array of { identifier, title, studyType, sampleSize, publicationYear, isPreliminary, limitations } for each paper",
+    "        - studyType: the study type if explicitly stated (e.g. in vitro, animal study, observational study, randomized controlled trial, systematic review, meta-analysis), or null if not available",
+    "        - sampleSize: the sample size if explicitly stated in the abstract, or null if not available",
+    "        - publicationYear: the publication year, or null if not available",
+    "        - isPreliminary: true if the evidence appears preliminary (early-stage, pilot, or exploratory work), false if it appears established (confirmed, replicated, or widely accepted), or null if not determinable",
+    "        - limitations: array of strings describing important study limitations explicitly mentioned or evident from the abstract; empty array if none identified",
+    "Only cite papers from the retrieved literature above. If no papers were retrieved or evidence is insufficient, return INSUFFICIENT EVIDENCE with empty evidence arrays and evidenceQuality.overallStrength of \"Insufficient information\".",
   ].join("\n");
 }
 
@@ -134,6 +174,37 @@ function validateAssessment(raw: unknown): AssessmentResponse {
     }).filter((item) => item.identifier || item.title !== "Untitled record");
   };
 
+  const coercePaperQuality = (value: unknown): PaperQuality[] => {
+    if (!Array.isArray(value)) return [];
+    return value.map((item) => {
+      const record = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+      const studyType = typeof record.studyType === "string" && record.studyType.trim() ? record.studyType.trim() : null;
+      const sampleSize = typeof record.sampleSize === "string" && record.sampleSize.trim() ? record.sampleSize.trim() : null;
+      const publicationYear = typeof record.publicationYear === "string" && record.publicationYear.trim() ? record.publicationYear.trim() : null;
+      const isPreliminary = typeof record.isPreliminary === "boolean" ? record.isPreliminary : null;
+      return {
+        identifier: coerceString(record.identifier, ""),
+        title: coerceString(record.title, "Untitled record"),
+        studyType,
+        sampleSize,
+        publicationYear,
+        isPreliminary,
+        limitations: coerceStringArray(record.limitations),
+      };
+    }).filter((item) => item.identifier || item.title !== "Untitled record");
+  };
+
+  const coerceEvidenceQuality = (value: unknown): EvidenceQuality => {
+    const record = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+    const strengthRaw = typeof record.overallStrength === "string" ? record.overallStrength.trim() : "";
+    const overallStrength = [...VALID_QUALITY_LEVELS].find((level) => level.toLowerCase() === strengthRaw.toLowerCase()) ?? "Insufficient information";
+    return {
+      overallStrength,
+      strengthRationale: coerceString(record.strengthRationale, "The AI did not provide a rationale for the evidence-strength indicator."),
+      paperQuality: coercePaperQuality(record.paperQuality),
+    };
+  };
+
   return {
     verdict,
     claim_interpretation: coerceString(candidate.claim_interpretation, "The AI did not provide a claim interpretation."),
@@ -144,6 +215,7 @@ function validateAssessment(raw: unknown): AssessmentResponse {
     limitations: coerceStringArray(candidate.limitations),
     evidence_gaps: coerceStringArray(candidate.evidence_gaps),
     overall_assessment: coerceString(candidate.overall_assessment, "The AI did not provide an overall assessment."),
+    evidenceQuality: coerceEvidenceQuality(candidate.evidenceQuality),
   };
 }
 
@@ -223,6 +295,11 @@ Deno.serve(async (req: Request) => {
           limitations: ["No literature was retrieved, so no evidence-based assessment could be performed."],
           evidence_gaps: ["A literature search that returns relevant papers is required before an assessment can be made."],
           overall_assessment: "Without retrieved literature, BioCheck cannot provide an evidence-based assessment of this claim.",
+          evidenceQuality: {
+            overallStrength: "Insufficient information",
+            strengthRationale: "No literature was retrieved, so no evidence quality assessment could be performed.",
+            paperQuality: [],
+          },
         },
       }), {
         status: 200,

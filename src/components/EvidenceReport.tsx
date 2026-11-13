@@ -5,6 +5,7 @@ import { PaperCard } from '@/components/report/PaperCard';
 import { VerdictBadge } from '@/components/report/VerdictBadge';
 import { AssessmentErrorState } from '@/components/report/AssessmentErrorState';
 import { DemoBanner } from '@/components/report/DemoBanner';
+import { EvidenceQualitySection } from '@/components/report/EvidenceQualitySection';
 import { demoData } from '@/lib/demoData';
 
 type EvidenceReportProps = {
@@ -112,6 +113,10 @@ export function EvidenceReport({ claim, assessment, isLoading, error, errorStatu
           <StringList items={demo.assessment.evidence_gaps} />
         </EvidenceBreakdownSection>
 
+        <EvidenceBreakdownSection title="Evidence quality" defaultOpen>
+          <EvidenceQualitySection quality={demo.assessment.evidenceQuality} papers={demo.papers} isDemo />
+        </EvidenceBreakdownSection>
+
         <EvidenceBreakdownSection title="Overall assessment">
           <p className="report-overall-text">{demo.assessment.overall_assessment}</p>
         </EvidenceBreakdownSection>
@@ -193,6 +198,10 @@ export function EvidenceReport({ claim, assessment, isLoading, error, errorStatu
 
       <EvidenceBreakdownSection title="Evidence gaps">
         <StringList items={assessment.evidence_gaps} />
+      </EvidenceBreakdownSection>
+
+      <EvidenceBreakdownSection title="Evidence quality" defaultOpen>
+        <EvidenceQualitySection quality={assessment.evidenceQuality} papers={results} isDemo={false} />
       </EvidenceBreakdownSection>
 
       <EvidenceBreakdownSection title="Overall assessment">
