@@ -7,6 +7,7 @@ import { AssessmentErrorState } from '@/components/report/AssessmentErrorState';
 import { DemoBanner } from '@/components/report/DemoBanner';
 import { EvidenceQualitySection } from '@/components/report/EvidenceQualitySection';
 import { demoData } from '@/lib/demoData';
+import { Cloud, Cpu } from 'lucide-react';
 
 type EvidenceReportProps = {
   claim: string;
@@ -71,7 +72,18 @@ export function EvidenceReport({ claim, assessment, isLoading, error, errorStatu
         <DemoBanner />
         <div className="report-header">
           <div>
-            <span className="eyebrow">AI evidence assessment — demo</span>
+            <div className="report-eyebrow-row">
+              <span className="eyebrow">AI evidence assessment — demo</span>
+              {demo.assessment.modelUsed && (
+                <span className={`ai-engine-tag ${demo.assessment.inferenceSource === 'ON_DEVICE' ? 'ai-engine-local' : 'ai-engine-cloud'}`}>
+                  {demo.assessment.inferenceSource === 'ON_DEVICE' ? (
+                    <><Cpu size={12} strokeWidth={1.5} /> On-Device: Gemini Nano</>
+                  ) : (
+                    <><Cloud size={12} strokeWidth={1.5} /> {demo.assessment.modelUsed}</>
+                  )}
+                </span>
+              )}
+            </div>
             <h2 id="report-heading">The verdict</h2>
           </div>
           <VerdictBadge verdict={demo.assessment.verdict} />
@@ -158,7 +170,18 @@ export function EvidenceReport({ claim, assessment, isLoading, error, errorStatu
     <section className="report-section-wrapper" id="ai-report" aria-labelledby="report-heading">
       <div className="report-header">
         <div>
-          <span className="eyebrow">AI evidence assessment</span>
+          <div className="report-eyebrow-row">
+            <span className="eyebrow">AI evidence assessment</span>
+            {assessment.modelUsed && (
+              <span className={`ai-engine-tag ${assessment.inferenceSource === 'ON_DEVICE' ? 'ai-engine-local' : 'ai-engine-cloud'}`}>
+                {assessment.inferenceSource === 'ON_DEVICE' ? (
+                  <><Cpu size={12} strokeWidth={1.5} /> On-Device: Gemini Nano</>
+                ) : (
+                  <><Cloud size={12} strokeWidth={1.5} /> {assessment.modelUsed}</>
+                )}
+              </span>
+            )}
+          </div>
           <h2 id="report-heading">The verdict</h2>
         </div>
         <VerdictBadge verdict={assessment.verdict} />

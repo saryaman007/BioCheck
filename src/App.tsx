@@ -1,8 +1,13 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState, useRef } from 'react';
 import { ArrowUpRight, ChevronDown, Circle, Eye, EyeOff, Menu, Minus, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { EvidenceResults } from '@/components/EvidenceResults';
 import { EvidenceReport } from '@/components/EvidenceReport';
 import { SearchHistory } from '@/components/SearchHistory';
+import { MethodModal } from '@/components/MethodModal';
+import { AboutModal } from '@/components/AboutModal';
+import { ArchiveAllClaims } from '@/components/ArchiveAllClaims';
+import { ArchiveByTopic } from '@/components/ArchiveByTopic';
+import { ArchiveByVerdict } from '@/components/ArchiveByVerdict';
 import { createSearchId, loadSearchHistory, saveSearchHistory, SearchHistoryEntry } from '@/lib/history';
 import { LiteratureArticle } from '@/lib/pubmed';
 import { searchLiterature } from '@/lib/literature';
@@ -35,6 +40,10 @@ function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [historySidebarOpen, setHistorySidebarOpen] = useState(true);
   const [demoMode, setDemoMode] = useState(false);
+  const [methodModalOpen, setMethodModalOpen] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
+  const [archiveView, setArchiveView] = useState<'all' | 'topic' | 'verdict' | null>(null);
+  const archiveDetailsRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
     setSearchHistory(loadSearchHistory());
@@ -169,6 +178,41 @@ function App() {
     window.setTimeout(() => document.getElementById('evidence-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
 
+  function handleOpenLog() {
+    setHistorySidebarOpen(true);
+    document.getElementById('archive')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function handleOpenAllClaims() {
+    if (archiveDetailsRef.current) {
+      archiveDetailsRef.current.open = false;
+    }
+    setArchiveView('all');
+    window.setTimeout(() => {
+      document.getElementById('archive-all-claims')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  }
+
+  function handleOpenByTopic() {
+    if (archiveDetailsRef.current) {
+      archiveDetailsRef.current.open = false;
+    }
+    setArchiveView('topic');
+    window.setTimeout(() => {
+      document.getElementById('archive-by-topic')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  }
+
+  function handleOpenByVerdict() {
+    if (archiveDetailsRef.current) {
+      archiveDetailsRef.current.open = false;
+    }
+    setArchiveView('verdict');
+    window.setTimeout(() => {
+      document.getElementById('archive-by-verdict')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  }
+
   function toggleDemoMode() {
     setDemoMode((current) => {
       const next = !current;
@@ -186,14 +230,32 @@ function App() {
         </a>
 
         <nav className="desktop-nav" aria-label="Main navigation">
-          <a href="#archive">Log</a>
+          <a href="#archive" onClick={(e) => { e.preventDefault(); handleOpenLog(); }}>Log</a>
           <a href="#method">Method</a>
-          <details className="archive-menu">
+          <details className="archive-menu" ref={archiveDetailsRef}>
             <summary>Archive <ChevronDown size={12} /></summary>
             <div className="archive-dropdown" role="menu" aria-label="Archive categories">
-              <button type="button" role="menuitem">All Claims</button>
-              <button type="button" role="menuitem">By Topic</button>
-              <button type="button" role="menuitem">By Verdict</button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleOpenAllClaims}
+              >
+                All Claims
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleOpenByTopic}
+              >
+                By Topic
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleOpenByVerdict}
+              >
+                By Verdict
+              </button>
             </div>
           </details>
         </nav>
@@ -202,8 +264,19 @@ function App() {
           <button className={`demo-toggle ${demoMode ? 'demo-toggle-active' : ''}`} type="button" onClick={toggleDemoMode} aria-pressed={demoMode}>
             {demoMode ? <><EyeOff size={14} strokeWidth={1.5} /> Exit Demo</> : <><Eye size={14} strokeWidth={1.5} /> Demo Report</>}
           </button>
-          <a className="about-link" href="#about">About</a>
-          <button className="menu-button" type="button" aria-label="Open menu">
+          <button
+            className="about-link"
+            type="button"
+            onClick={() => setAboutModalOpen(true)}
+          >
+            About
+          </button>
+          <button
+            className="menu-button"
+            type="button"
+            aria-label="Open menu"
+            onClick={() => setAboutModalOpen(true)}
+          >
             <Menu size={20} strokeWidth={1.5} />
           </button>
         </div>
@@ -231,6 +304,9 @@ function App() {
                   onChange={(event) => setClaim(event.target.value)}
                   placeholder="Enter a claim to examine..."
                   aria-required="true"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck="false"
                 />
                 <button type="submit" className="examine-button" disabled={isSubmitting || !claim.trim()}>
                   {isSubmitting ? 'Searching...' : 'Examine Evidence'} <ArrowUpRight size={17} strokeWidth={1.5} />
@@ -274,6 +350,30 @@ function App() {
           />
         )}
 
+        {archiveView === 'all' && (
+          <ArchiveAllClaims
+            entries={searchHistory}
+            onSelect={openHistoryEntry}
+            onClose={() => setArchiveView(null)}
+          />
+        )}
+
+        {archiveView === 'topic' && (
+          <ArchiveByTopic
+            entries={searchHistory}
+            onSelect={openHistoryEntry}
+            onClose={() => setArchiveView(null)}
+          />
+        )}
+
+        {archiveView === 'verdict' && (
+          <ArchiveByVerdict
+            entries={searchHistory}
+            onSelect={openHistoryEntry}
+            onClose={() => setArchiveView(null)}
+          />
+        )}
+
         <section className="context-section" id="method">
           <div className="section-heading">
             <span className="eyebrow">The desk</span>
@@ -281,7 +381,13 @@ function App() {
           </div>
           <div className="context-copy">
             <p>BioCheck helps you move from a compelling claim to the evidence behind it. We read closely, trace sources, and make room for what the literature does not yet know.</p>
-            <a className="text-link" href="#about">Read our approach <ArrowUpRight size={15} strokeWidth={1.5} /></a>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => setMethodModalOpen(true)}
+            >
+              Read our approach <ArrowUpRight size={15} strokeWidth={1.5} />
+            </button>
           </div>
           <div className="register-note">
             <span className="note-mark">B/C</span>
@@ -311,6 +417,13 @@ function App() {
         <p>Science deserves evidence.</p>
         <div className="footer-meta"><span>© 2026 BioCheck</span><span>Independent / Open inquiry</span></div>
       </footer>
+
+      <MethodModal isOpen={methodModalOpen} onClose={() => setMethodModalOpen(false)} />
+      <AboutModal
+        isOpen={aboutModalOpen}
+        onClose={() => setAboutModalOpen(false)}
+        onOpenMethod={() => setMethodModalOpen(true)}
+      />
     </div>
   );
 }
@@ -325,6 +438,11 @@ const emptyAssessment: Assessment = {
   limitations: [],
   evidence_gaps: [],
   overall_assessment: '',
+  evidenceQuality: {
+    overallStrength: 'Insufficient information',
+    strengthRationale: '',
+    paperQuality: [],
+  },
 };
 
 export default App;

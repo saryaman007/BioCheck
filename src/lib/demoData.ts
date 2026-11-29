@@ -85,6 +85,41 @@ const demoAssessment: Assessment = {
     '[DEMO] This is a placeholder evidence gap about lack of human in vivo data.',
   ],
   overall_assessment: '[DEMO] This is a placeholder overall assessment for UI testing. It does not represent a real scientific conclusion.',
+  evidenceQuality: {
+    overallStrength: 'Moderate',
+    strengthRationale: '[DEMO] In vitro findings and small models provide moderate early-stage evidence, but lack replicated clinical verification.',
+    paperQuality: [
+      {
+        identifier: 'PMID DEMO-001',
+        title: 'CRISPR-Cas9 gene editing extends cellular lifespan in vitro',
+        studyType: 'in vitro study',
+        sampleSize: 'n = 24 cell cultures',
+        publicationYear: '2024',
+        isPreliminary: true,
+        limitations: ['Preliminary in vitro cell model without in vivo confirmation'],
+      },
+      {
+        identifier: 'PMID DEMO-002',
+        title: 'Gene therapy approaches show mixed results in aging models',
+        studyType: 'systematic review',
+        sampleSize: '42 reviewed studies',
+        publicationYear: '2023',
+        isPreliminary: false,
+        limitations: ['High heterogeneity between analyzed animal models'],
+      },
+      {
+        identifier: 'PMID DEMO-003',
+        title: 'Replication challenges in cellular rejuvenation studies',
+        studyType: 'methodology evaluation',
+        sampleSize: '12 replication cohorts',
+        publicationYear: '2025',
+        isPreliminary: true,
+        limitations: ['Protocol variations between participating laboratories'],
+      },
+    ],
+  },
+  inferenceSource: 'ON_DEVICE',
+  modelUsed: 'Gemini Nano (On-Device)',
 };
 
 export const demoData: DemoData = {

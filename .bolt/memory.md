@@ -2,27 +2,20 @@
 
 ## Product intent & audience
 
-- App appears to be a research/evidence assessment tool: users submit claims, the system retrieves papers, and AI assesses evidence.
-- Likely aimed at researchers, fact-checkers, or analysts who need literature-backed claim evaluation.
-
-## Brand personality & voice
-
-- Tone: credible, precise, utility-oriented. Likely favors clarity and trust over playful language.
+- BioCheck is a biomedical research and evidence assessment tool: users submit claims, the system retrieves relevant papers from PubMed and Europe PMC, and AI assesses the evidence to provide verified verdicts and study quality breakdowns.
+- Aimed at researchers, fact-checkers, clinicians, and biotech analysts who need literature-backed claim evaluations.
 
 ## Visual design & UX direction
 
-- (No design specifics inferred yet; pending first UI request.)
+- Editorial dark theme with Georgia serif headings, Courier New monospace metadata, and subtle muted purple/sage/gold accents.
+- Responsive layout with claim input, literature search results list, structured AI verdict badge, supporting/contradicting breakdowns, and paper quality analysis.
+- Live indicator tags for AI inference engine: `⚡ On-Device: Gemini Nano` vs `☁️ Cloud: Gemini 2.5 Flash`.
 
 ## Decisions, constraints & rationale
 
-- Stack: Vite + React (JSX), Tailwind CSS, Lucide React icons, `@/` path alias to `src/`.
-- Backend: Supabase project; uses edge functions for AI workflows.
-- `OPENAI_API_KEY` is stored as a Supabase secret (not client-side) and consumed by an edge function for evidence assessment.
-- Feature flow: submit claim → retrieve papers → AI analyzes papers → return assessment.
-
-## Open questions & assumptions
-
-- Claim submission UI and results presentation not yet shown; exact UX flow TBD.
-- Paper retrieval source/mechanism unknown (Supabase vector search? external API?).
-- No auth/role details confirmed yet.
-- No visual design direction established yet.
+- **Frontend**: Vite + React 18 (TypeScript), Tailwind CSS, Lucide React icons, `@/` path alias to `src/`.
+- **Literature Retrieval**: Direct client-side queries to PubMed E-utilities and Europe PMC Search APIs with deduplication across PMID, PMCID, and DOI.
+- **AI Backend**: **Firebase AI Logic** (`firebase/ai`) with Google AI Backend (`gemini-2.5-flash`).
+- **Hybrid Inference**: Configured with `InferenceMode.PREFER_ON_DEVICE` to run **Gemini Nano** locally via Chrome Built-in AI / Prompt API whenever supported, with seamless automatic fallback to cloud **Gemini 2.5 Flash**.
+- **Security & Attestation**: **Firebase App Check** (`firebase/app-check`) using reCAPTCHA v3 / Enterprise in production and automatic debug token logging during local development (`localhost`).
+- **History**: Local storage persistence via `src/lib/history.ts`.

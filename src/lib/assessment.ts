@@ -1,4 +1,6 @@
 import { LiteratureArticle } from '@/lib/pubmed';
+import { analyzeEvidenceWithFirebaseAI } from './firebaseAi';
+import { isFirebaseConfigured } from './firebase';
 
 export type Verdict = 'SUPPORTED' | 'CONTRADICTED' | 'MIXED EVIDENCE' | 'INSUFFICIENT EVIDENCE';
 
@@ -39,13 +41,15 @@ export type Assessment = {
   evidence_gaps: string[];
   overall_assessment: string;
   evidenceQuality: EvidenceQuality;
+  inferenceSource?: 'ON_DEVICE' | 'IN_CLOUD';
+  modelUsed?: string;
 };
 
 export type AssessmentResult =
   | { ok: true; assessment: Assessment }
   | { ok: false; error: string; status: 'missing-credentials' | 'api-error' | 'invalid-response' };
 
-type RawEvidenceItem = {
+export type RawEvidenceItem = {
   identifier?: string;
   title?: string;
   finding?: string;
@@ -53,7 +57,7 @@ type RawEvidenceItem = {
   relevance?: string;
 };
 
-type RawPaperQuality = {
+export type RawPaperQuality = {
   identifier?: string;
   title?: string;
   studyType?: string;
@@ -63,13 +67,13 @@ type RawPaperQuality = {
   limitations?: unknown;
 };
 
-type RawEvidenceQuality = {
+export type RawEvidenceQuality = {
   overallStrength?: string;
   strengthRationale?: string;
   paperQuality?: RawPaperQuality[];
 };
 
-type RawAssessment = {
+export type RawAssessment = {
   verdict?: string;
   claim_interpretation?: string;
   executive_summary?: string;
@@ -87,14 +91,14 @@ const VALID_QUALITY_LEVELS: QualityLevel[] = ['High', 'Moderate', 'Low', 'Insuff
 
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === 'string' && item.trim()).map((item) => item.trim());
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).map((item) => (item as string).trim());
 }
 
 function asEvidenceItems(value: unknown): EvidenceItem[] {
   if (!Array.isArray(value)) return [];
   return value.map((item) => {
     const raw = (item && typeof item === 'object' ? item : {}) as RawEvidenceItem;
-    const stance = raw.stance === 'supports' || raw.stance === 'contradicts' || raw.stance === 'qualifies'
+    const stance: 'supports' | 'contradicts' | 'qualifies' = raw.stance === 'supports' || raw.stance === 'contradicts' || raw.stance === 'qualifies'
       ? raw.stance
       : 'qualifies';
     return {
@@ -134,7 +138,7 @@ function asEvidenceQuality(value: unknown): EvidenceQuality {
   };
 }
 
-function validateAssessment(raw: RawAssessment): Assessment {
+export function validateAssessment(raw: RawAssessment): Assessment {
   const verdict = VALID_VERDICTS.find((valid) => valid === (raw.verdict ?? '').toUpperCase());
   if (!verdict) throw new Error('The AI returned an unrecognized verdict.');
 
@@ -210,69 +214,13 @@ type AnalyzeRequest = {
 };
 
 export async function requestAssessment({ claim, papers }: AnalyzeRequest): Promise<AssessmentResult> {
-  const functionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/analyze-evidence`;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'X-Client-Info': 'biocheck-web',
-  };
-  if (import.meta.env.VITE_SUPABASE_ANON_KEY) {
-    headers.Authorization = `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`;
-    headers.Apikey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!isFirebaseConfigured()) {
+    return {
+      ok: false,
+      error: 'Firebase AI Logic is not configured. Please add your Firebase credentials to the .env file.',
+      status: 'missing-credentials',
+    };
   }
 
-  let response: Response;
-  try {
-    response = await fetch(functionUrl, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        claim,
-        papers: papers.map((paper) => ({
-          pmid: paper.pmid,
-          pmcid: paper.pmcid,
-          doi: paper.doi,
-          title: paper.title,
-          authors: paper.authors,
-          journal: paper.journal,
-          publicationDate: paper.publicationDate,
-          abstract: paper.abstract,
-          articleType: paper.articleType,
-        })),
-      }),
-    });
-  } catch {
-    return { ok: false, error: 'The evidence analysis service could not be reached.', status: 'api-error' };
-  }
-
-  if (response.status === 503) {
-    return { ok: false, error: 'AI analysis is not configured. The OPENAI_API_KEY server secret must be set.', status: 'missing-credentials' };
-  }
-
-  if (!response.ok) {
-    let message = `The analysis request failed (${response.status}).`;
-    try {
-      const body = await response.json();
-      if (body?.error) message = body.error;
-    } catch { /* keep default */ }
-    return { ok: false, error: message, status: 'api-error' };
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false, error: 'The analysis service returned an unreadable response.', status: 'invalid-response' };
-  }
-
-  const rawAssessment = (body as { assessment?: RawAssessment }).assessment;
-  if (!rawAssessment || typeof rawAssessment !== 'object') {
-    return { ok: false, error: 'The analysis service did not return an assessment.', status: 'invalid-response' };
-  }
-
-  try {
-    return { ok: true, assessment: validateAssessment(rawAssessment) };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'The AI response was not valid.';
-    return { ok: false, error: message, status: 'invalid-response' };
-  }
+  return analyzeEvidenceWithFirebaseAI(claim, papers);
 }

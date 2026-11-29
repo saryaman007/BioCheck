@@ -21,7 +21,7 @@ export type LiteratureArticle = {
 const EUTILS_BASE_URL = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const MAX_RESULTS = 10;
 
-function getText(element: Element | null): string {
+function getText(element: Element | null | undefined): string {
   return element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 

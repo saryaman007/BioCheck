@@ -1,6 +1,5 @@
 import { EvidenceQuality, PaperQuality } from '@/lib/assessment';
 import { LiteratureArticle } from '@/lib/pubmed';
-import { EvidenceBreakdownSection } from '@/components/report/EvidenceBreakdownSection';
 import { QualityIndicator } from '@/components/report/QualityIndicator';
 
 type EvidenceQualitySectionProps = {
